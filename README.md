@@ -63,7 +63,7 @@ Real problems I hit, written up as incident reports (symptom → diagnosis → r
 - **Keep the metrics:** store Prometheus data on a PersistentVolume. Here it lives inside the container: after a laptop restart, the graph started 5 hours ago, not 5 days.
 - **Alerting:** Alertmanager rules for a target that goes down or a GPU that runs hot. Here the DCGM exporter stayed stopped after a restart and only an empty dashboard showed it.
 - **Run the GPU exporter in the cluster:** the NVIDIA GPU Operator installs the device plugin and the DCGM exporter on every GPU node (kind can't pass the GPU through).
-- **Open Grafana to the team:** an Ingress instead of `kubectl port-forward`. A restart test showed the tunnel is the only part that doesn't come back by itself ([restart test](docs/kubernetes.md#restart-test)).
+- **Open Grafana to the team:** an Ingress with TLS and a real login instead of `kubectl port-forward`. A restart test showed the tunnel is the only part that doesn't come back by itself ([restart test](docs/kubernetes.md#restart-test)).
 - **Keep secrets out of git:** the Grafana admin password from a Kubernetes Secret, not the default login.
 - **Install with Helm** (kube-prometheus-stack) instead of hand-written manifests. I wrote them by hand here to learn each piece.
 
