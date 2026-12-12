@@ -19,6 +19,20 @@ Laptop → WSL → Docker → [kind node container] → Kubernetes → Pod (Prom
 ## Self-healing test
 Deleted the running Pod → a new Pod with a new name was running 5 s later. The controller saw "1 wanted, 0 running" and created a replacement.
 
+## Restart test
+Before a demo I checked what comes back by itself after a full restart (`wsl --shutdown`, then WSL started again).
+
+| Part | Came back? | Why |
+|---|---|---|
+| DCGM exporter (Compose) | yes | restart policy `unless-stopped` (added after [incident 7](troubleshooting.md#7-empty-gpu-dashboard-after-a-laptop-restart)) |
+| kind node `gpu-lab-control-plane` | yes | Docker started the node container again (policy `on-failure`). [Incident 6](troubleshooting.md#6-kind-cluster-gone-after-a-docker-restart) shows it doesn't always, so `docker ps -a` stays the first check. |
+| Prometheus, Grafana, node-exporter | yes | Kubernetes restarts the Pods once the node is up (`kubectl get pods -o wide`: all on the one node) |
+| `kubectl port-forward` to Grafana | no | It's a command in a terminal, not part of the cluster. The Grafana Service is `ClusterIP`, so it is only reachable inside the cluster. |
+
+**Result:** after starting the port-forward again, the GPU dashboard showed live data.
+
+**Next:** a `NodePort` Service plus kind `extraPortMappings` would make Grafana reachable without the tunnel. kind sets port mappings only when the cluster is created, so this means recreating the cluster.
+
 ## Service: a fixed address
 **Problem:** a Pod's IP changes whenever the Pod is replaced, and even when it restarts (after a Docker restart: same Pod, `10.244.0.6 → 10.244.0.4`). Anything that talks to Prometheus by Pod IP would break.
 
