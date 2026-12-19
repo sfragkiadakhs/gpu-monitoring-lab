@@ -122,6 +122,18 @@ kubectl get nodes
 
 **Lesson:** on a laptop, a kind cluster lives only as long as its node container. Check the container first (`docker ps -a`). The new Pod IP is also why Prometheus now has a Service in front of it.
 
+**It happened again (19.12), so `docker start` was only a workaround.** After a laptop restart the node was `Exited` again, while the DCGM container (restart policy `unless-stopped`, see #7) came back by itself.
+
+**Permanent fix:** give the node the same restart policy.
+```
+docker update --restart=unless-stopped gpu-lab-control-plane
+docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' gpu-lab-control-plane
+→ unless-stopped
+```
+**Verified:** `wsl --shutdown`, then WSL started again. The node was up by itself and `kubectl get nodes` showed `Ready`.
+
+**Note:** `docker update` changes only this container. A cluster created again with `kind create cluster` gets kind's default policy back, so the command has to be run again.
+
 ## 7. Empty GPU dashboard after a laptop restart
 
 **Symptom:** Grafana on kind showed "No data" on every GPU panel.
