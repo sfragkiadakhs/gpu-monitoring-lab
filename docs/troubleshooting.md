@@ -150,3 +150,43 @@ docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' gpu-lab-control-plane
 **Lesson:** Pods come back by themselves, plain containers only with a restart policy. And nothing told me the exporter was down. That needs an alert on targets that go down.
 
 **Found on the way:** the Prometheus graph `up{job="node"}` over 1 week started 5 h ago. Prometheus has no data volume, so every container restart starts the history from zero (→ PersistentVolume, see the README's "In production" section).
+
+---
+
+## 8. kind node down again: WSL shuts Ubuntu down when idle
+
+**Symptom:** the node went down three times (14.12, 19.12, 20.12), even with the restart policy from #6.
+```
+kubectl get nodes
+→ The connection to the server 127.0.0.1:46615 was refused
+docker ps -a
+→ gpu-lab-control-plane  Exited (128)
+```
+
+**Diagnosis**
+- `docker inspect --format '{{json .State}}' gpu-lab-control-plane` → the restart had failed with a cgroup error.
+- `journalctl --since … --until … | grep -i -E "scope|cgroup|fail"` → the node got signal 37. `kill -l 37` = SIGRTMIN+3, the node's stop signal. So Docker was **stopping** it, not a crash.
+- `journalctl -b -u docker` → docker.service started, stopped 20 s later, then started again, and the node's restore failed.
+- The lines before the stop: `systemd-logind: The system will power off now!`, 26 s after boot (`journalctl --list-boots`).
+
+**Root cause:** WSL stops a distro after it has been idle for 15 s (`instanceIdleTimeout`, default 15000 ms). A short command from Windows (`wsl -e …`) started Ubuntu, ended, and 15 s later Ubuntu powered off with Docker and kind in it. Running containers don't count as activity.
+
+**Proof:**
+```
+wsl -e true            # starts Ubuntu, runs nothing, exits
+wsl -l --running       # right away: Ubuntu
+                       # ~30 s later: There are no running distributions.
+Get-Process vmmemWSL   # still there: the VM runs, only the distro stopped
+```
+`.wslconfig` already had `vmIdleTimeout=-1` under `[wsl2]`. That keeps the **VM** up, not the distro, so it didn't help.
+
+**Fix:** in `%USERPROFILE%\.wslconfig`
+```
+[general]
+instanceIdleTimeout=-1
+```
+then `wsl --shutdown`.
+
+**Verified:** opened and closed a WSL terminal, waited ~30 s: `wsl -l --running` → Ubuntu still running. After the `wsl --shutdown` the node came back by itself: `kubectl get nodes` → `Ready`.
+
+**Lesson:** WSL 2 has two idle timers: one for the VM (`[wsl2] vmIdleTimeout`) and one per distro (`[general] instanceIdleTimeout`). A real server never stops because it's idle, so the lab now behaves the same. Open: why the restart after the 20.12 power-off failed with the cgroup error (a reboot test, planned).
