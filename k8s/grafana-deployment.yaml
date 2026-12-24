@@ -17,6 +17,11 @@ spec:
       containers:
       - image: grafana/grafana:13.1.1
         name: grafana
+        env:
+        - name: GF_SERVER_ROOT_URL
+          value: "http://localhost:8080/grafana/"
+        - name: GF_SERVER_SERVE_FROM_SUB_PATH
+          value: "true"
         volumeMounts:
         - name: datasources
           mountPath: /etc/grafana/provisioning/datasources

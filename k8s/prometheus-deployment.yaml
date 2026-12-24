@@ -17,6 +17,11 @@ spec:
       containers:
       - image: prom/prometheus:v3.15.0
         name: prometheus
+        args:
+        - --config.file=/etc/prometheus/prometheus.yml
+        - --storage.tsdb.path=/prometheus
+        - --web.external-url=http://localhost:8080/prometheus/
+        - --web.route-prefix=/
         volumeMounts:
         - name: config
           mountPath: /etc/prometheus
