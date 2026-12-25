@@ -76,7 +76,7 @@ docker run --rm --gpus all nvidia/cuda:12.6.0-base-ubuntu24.04 nvidia-smi
 
 **Diagnosis**
 - Values under load were realistic (~45 W = the power limit), so only the idle readings were wrong.
-- After the load test, temperature stayed flat at 63 °C for 7 minutes and utilization had gaps.
+- After that load test, temperature stayed flat at 63 °C for 7 minutes and utilization had gaps.
 
 **Root cause (likely):** the GPU's deep power-saving state in WSL. While it sleeps, the exporter reports invalid or repeated values.
 

@@ -3,23 +3,27 @@
 Snapshot of 25.12.2026 (IPs from `kubectl get svc` and `docker network inspect kind`). Laptop: Windows 11 → WSL Ubuntu → Docker network `kind` (172.22.0.0/16).
 
 ```mermaid
-flowchart TB
-  user([Browser])
+flowchart LR
   subgraph net["Docker network: kind"]
-    nginx[nginx reverse proxy]
+    nginx["nginx<br/>localhost:8080"]
     subgraph kind["Kubernetes cluster (kind)"]
       grafana[Grafana]
       prometheus[Prometheus]
-      node[node-exporter]
+      node["node-exporter<br/>CPU, RAM, disk"]
     end
-    dcgm[DCGM exporter]
+    dcgm["DCGM exporter<br/>RTX 4060"]
   end
-  user -->|localhost:8080| nginx
-  nginx -->|"/grafana/"| grafana
-  nginx -->|"/prometheus/ + password"| prometheus
-  grafana -->|queries| prometheus
-  prometheus -->|scrapes| node
-  prometheus -->|scrapes| dcgm
+  nginx --> grafana
+  nginx --> prometheus
+  grafana --> prometheus
+  prometheus --> node
+  prometheus --> dcgm
+
+  style net fill:#54aeff22,stroke:#54aeff
+  style kind fill:#4ac26b22,stroke:#4ac26b
+  %% empty space on the right for the GitHub zoom buttons
+  dcgm ~~~ pad["xxxxxxxx"]
+  style pad fill:none,stroke:none,color:transparent
 ```
 
 | Component | Runs as | Address (Service / container) | Config from |

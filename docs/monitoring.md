@@ -30,11 +30,11 @@ Every image has an exact tag, so `docker compose up` starts the same software ne
 - `docker compose up -d` recreated only the 3 changed services, `dcgm-exporter` kept running. Dashboard still loads.
 
 ## Load test
-`nbody` CUDA sample (1M bodies, ~1 min):
+`nbody` CUDA sample (1M bodies, ~40 s):
 
 ![GPU utilization and temperature in Grafana](../monitoring/screenshots/grafana-gpu-load.png)
 
-Utilization 0 → 100 %, temperature 39 → 63 °C, power ~45 W (= the GPU's power limit). Idle readings were not trustworthy: see [troubleshooting #4](troubleshooting.md#4-impossible-gpu-metrics).
+Utilization 0 → 100 %, temperature 46 → 68 °C and back to 53 °C within a minute after the load, power ~45 W (= the GPU's power limit). In an earlier run the idle readings were not trustworthy: see [troubleshooting #4](troubleshooting.md#4-impossible-gpu-metrics).
 
 ## Dashboard as code
 **Problem:** a dashboard imported in the UI lives only inside the Grafana container and is lost when the container is recreated.

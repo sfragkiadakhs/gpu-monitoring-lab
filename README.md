@@ -18,27 +18,27 @@ On GPU servers you need to see utilization, temperature and power to catch idle,
 - **One entry point (nginx):** a reverse proxy serves Grafana and Prometheus under one address. Prometheus has no login configured, so nginx asks for a password first. [→ docs](docs/reverse-proxy.md)
 
 ```mermaid
-flowchart TB
-  user([Browser])
+flowchart LR
   subgraph net["Docker network: kind"]
-    nginx[nginx reverse proxy]
+    nginx["nginx<br/>localhost:8080"]
     subgraph kind["Kubernetes cluster (kind)"]
       grafana[Grafana]
       prometheus[Prometheus]
-      node[node-exporter]
+      node["node-exporter<br/>CPU, RAM, disk"]
     end
-    dcgm[DCGM exporter]
+    dcgm["DCGM exporter<br/>RTX 4060"]
   end
-  gpu[(RTX 4060)]
-  host[(CPU / RAM / disk)]
-  user -->|localhost:8080| nginx
-  nginx -->|"/grafana/"| grafana
-  nginx -->|"/prometheus/ + password"| prometheus
-  grafana -->|queries| prometheus
-  prometheus -->|scrapes| node
-  prometheus -->|scrapes| dcgm
-  node -->|reads| host
-  dcgm -->|reads| gpu
+  nginx --> grafana
+  nginx --> prometheus
+  grafana --> prometheus
+  prometheus --> node
+  prometheus --> dcgm
+
+  style net fill:#54aeff22,stroke:#54aeff
+  style kind fill:#4ac26b22,stroke:#4ac26b
+  %% empty space on the right for the GitHub zoom buttons
+  dcgm ~~~ pad["xxxxxxxx"]
+  style pad fill:none,stroke:none,color:transparent
 ```
 Prometheus scrapes every 15 s and stores time series. Grafana's datasource and dashboard come from git. Addresses, ports and networks: [architecture](docs/architecture.md).
 
