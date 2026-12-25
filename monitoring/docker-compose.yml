@@ -1,6 +1,7 @@
 services:
   prometheus:
     image: prom/prometheus:v3.15.0
+    profiles: ["compose-only"]
     ports:
       - "9090:9090"
     volumes:
@@ -9,6 +10,7 @@ services:
 
   node-exporter:
     image: prom/node-exporter:v1.12.1
+    profiles: ["compose-only"]
     pid: host
     volumes:
       - /:/host:ro
@@ -33,6 +35,7 @@ services:
 
   grafana:
     image: grafana/grafana:13.1.1
+    profiles: ["compose-only"]
     ports:
       - "3000:3000"
     volumes:

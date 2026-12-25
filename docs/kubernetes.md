@@ -31,7 +31,7 @@ Before a demo I checked what comes back by itself after a full restart (`wsl --s
 
 **Result:** after starting the port-forward again, the GPU dashboard showed live data.
 
-**Next:** a `NodePort` Service plus kind `extraPortMappings` would make Grafana reachable without the tunnel. kind sets port mappings only when the cluster is created, so this means recreating the cluster.
+**Solved since then:** Grafana and Prometheus now have `NodePort` Services, and an [nginx reverse proxy](reverse-proxy.md) on the same Docker network forwards to them. No tunnel is needed, and the cluster didn't have to be recreated.
 
 ## Service: a fixed address
 **Problem:** a Pod's IP changes whenever the Pod is replaced, and even when it restarts (after a Docker restart: same Pod, `10.244.0.6 → 10.244.0.4`). Anything that talks to Prometheus by Pod IP would break.
@@ -78,7 +78,7 @@ ConfigMap prometheus-config ──► volume "config" (Pod) ──► /etc/prome
 **Problem:** the DCGM exporter needs the GPU, but a kind node is a container inside Docker, so passing the GPU through to a Pod is extra work. So DCGM stays in Docker Compose, and Prometheus in the cluster has to reach `dcgm-exporter:9400` by name. It couldn't: the container was only on the Compose network (`monitoring_default`), the kind node on the `kind` network.
 
 - **Fix:** DCGM joins the `kind` Docker network (kind creates it with the first cluster). First tested by hand with `docker network connect --alias dcgm-exporter kind monitoring-dcgm-exporter-1`, then written into [docker-compose.yml](../monitoring/docker-compose.yml) so it survives a recreate: the service lists `networks: [default, kind]`, and `kind` is declared `external: true` (it exists already, so Compose must not create it). Compose registers the service name as a DNS name on every network it joins.
-- **Only DCGM runs in Compose now:** Prometheus and node_exporter run in the cluster. Starting the whole Compose stack would run them twice.
+- **Only DCGM and the [reverse proxy](reverse-proxy.md) run in Compose now:** Prometheus, Grafana and node_exporter run in the cluster. Their old Compose versions have the profile `compose-only`, so a plain `docker compose up` doesn't start them a second time.
 
 **How the name resolves** (checked hop by hop from the Prometheus Pod):
 ```

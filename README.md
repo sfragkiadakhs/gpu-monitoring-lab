@@ -2,7 +2,7 @@
 
 On GPU servers you need to see utilization, temperature and power to catch idle, overloaded or overheating GPUs. This is a GPU monitoring stack I built and debugged step by step on my own laptop: GPU in Docker, metrics with NVIDIA DCGM and Prometheus, dashboards in Grafana provisioned from git, first on Docker Compose, then moved to Kubernetes (kind).
 
-**Tech:** Linux · Docker / Docker Compose · NVIDIA Container Toolkit · DCGM · Prometheus · Grafana · Kubernetes (kind) · WSL2
+**Tech:** Linux · Docker / Docker Compose · NVIDIA Container Toolkit · DCGM · Prometheus · Grafana · Kubernetes (kind) · nginx · WSL2
 
 ![GPU utilization and temperature in Grafana during a load test](monitoring/screenshots/grafana-gpu-load.png)
 
@@ -15,21 +15,25 @@ On GPU servers you need to see utilization, temperature and power to catch idle,
   - **node_exporter:** DaemonSet, so every node runs one.
   - **Grafana:** datasource, provider and dashboard from ConfigMaps (same `gpu.json` as in Compose).
   - **DCGM exporter:** stays in Docker, because kind can't pass the GPU into its node container. Compose joins the cluster's Docker network, so Prometheus scrapes it by name.
+- **One entry point (nginx):** a reverse proxy serves Grafana and Prometheus under one address. Prometheus has no login configured, so nginx asks for a password first. [→ docs](docs/reverse-proxy.md)
 
 ```mermaid
 flowchart TB
   user([Browser])
-  subgraph kind["kind cluster"]
-    grafana[Grafana]
-    prometheus[Prometheus]
-    node[node-exporter]
-  end
-  subgraph docker["Docker Compose"]
+  subgraph net["Docker network: kind"]
+    nginx[nginx reverse proxy]
+    subgraph kind["Kubernetes cluster (kind)"]
+      grafana[Grafana]
+      prometheus[Prometheus]
+      node[node-exporter]
+    end
     dcgm[DCGM exporter]
   end
   gpu[(RTX 4060)]
   host[(CPU / RAM / disk)]
-  user -->|port-forward| grafana
+  user -->|localhost:8080| nginx
+  nginx -->|"/grafana/"| grafana
+  nginx -->|"/prometheus/ + password"| prometheus
   grafana -->|queries| prometheus
   prometheus -->|scrapes| node
   prometheus -->|scrapes| dcgm
@@ -43,12 +47,13 @@ Needs: an NVIDIA GPU + driver, Docker, and the [NVIDIA Container Toolkit](https:
 
 ```bash
 kind create cluster --name gpu-lab                        # creates the "kind" Docker network that Compose joins
-(cd monitoring && docker compose up -d dcgm-exporter)     # only the GPU exporter stays in Docker
 kubectl apply -f k8s/                                     # Prometheus, node_exporter, Grafana + ConfigMaps
-kubectl port-forward svc/grafana 3000:3000
+echo "admin:$(openssl passwd -6)" > nginx/.htpasswd       # asks for a password, saves only its hash (not in git)
+(cd monitoring && docker compose up -d dcgm-exporter reverse-proxy)   # the two parts that stay in Docker
 ```
 The DCGM exporter joins the `kind` network so Prometheus on Kubernetes can scrape it ([details](docs/kubernetes.md#dcgm-exporter-in-docker-reachable-from-the-cluster)).
-Grafana: http://localhost:3000 (default login `admin` / `admin`, change it on first login) → folder **GPU**. Prometheus: `kubectl port-forward svc/prometheus 9090:9090` → http://localhost:9090.
+- **Grafana:** http://localhost:8080/grafana/ (default login `admin` / `admin`, change it on first login) → folder **GPU**
+- **Prometheus:** http://localhost:8080/prometheus/ (user `admin` and the password you chose above)
 
 ## Troubleshooting highlights
 Real problems I hit, written up as incident reports (symptom → diagnosis → root cause → fix → lesson) in [docs/troubleshooting.md](docs/troubleshooting.md):
@@ -63,7 +68,7 @@ Real problems I hit, written up as incident reports (symptom → diagnosis → r
 - **Keep the metrics:** store Prometheus data on a PersistentVolume. Here it lives inside the container: after a laptop restart, the graph started 5 hours ago, not 5 days.
 - **Alerting:** Alertmanager rules for a target that goes down or a GPU that runs hot. Here the DCGM exporter stayed stopped after a restart and only an empty dashboard showed it.
 - **Run the GPU exporter in the cluster:** the NVIDIA GPU Operator installs the device plugin and the DCGM exporter on every GPU node (kind can't pass the GPU through).
-- **Open Grafana to the team:** an Ingress with TLS and a real login instead of `kubectl port-forward`. A restart test showed the tunnel is the only part that doesn't come back by itself ([restart test](docs/kubernetes.md#restart-test)).
+- **Open Grafana to the team:** HTTPS and a single login for everyone, with an Ingress or Gateway inside the cluster. Here nginx uses plain HTTP and listens only on my laptop (`127.0.0.1`).
 - **Keep secrets out of git:** the Grafana admin password from a Kubernetes Secret, not the default login.
 - **Install with Helm** (kube-prometheus-stack) instead of hand-written manifests. I wrote them by hand here to learn each piece.
 
@@ -71,6 +76,7 @@ Real problems I hit, written up as incident reports (symptom → diagnosis → r
 ```
 monitoring/   Docker Compose stack, Prometheus config, Grafana provisioning + dashboard
 k8s/          Kubernetes manifests
+nginx/        reverse proxy config
 hardware/     raw outputs (lscpu, nvidia-smi, GPU-in-Docker test)
 docs/         details per topic + troubleshooting
 ```
@@ -88,3 +94,5 @@ docs/         details per topic + troubleshooting
 - [x] Grafana on kind (datasource, provider and dashboard as ConfigMaps)
 - [x] Restart policy for the DCGM exporter (comes back after a Docker restart)
 - [x] README final (architecture diagram, "In production I'd…")
+- [x] nginx reverse proxy: one address for Grafana and Prometheus, password for Prometheus
+- [ ] HTTPS on the reverse proxy

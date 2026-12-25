@@ -1,6 +1,8 @@
 # Monitoring stack
 
-All files are in [monitoring/](../monitoring/), started with `docker compose up -d`.
+This is the first version, with everything in Docker Compose. I built it first to learn the tools, then moved it to [Kubernetes](kubernetes.md) to learn how it runs in production.
+
+All files are in [monitoring/](../monitoring/). Prometheus, node-exporter and Grafana have the Compose profile `compose-only`, so a plain `docker compose up -d` doesn't start them next to the ones in the cluster. To run this version: `docker compose --profile compose-only up -d`.
 
 | Service | Port | Job |
 |---|---|---|
