@@ -15,12 +15,12 @@ On GPU servers you need to see utilization, temperature and power to catch idle,
   - **node_exporter:** DaemonSet, so every node runs one.
   - **Grafana:** datasource, provider and dashboard from ConfigMaps (same `gpu.json` as in Compose).
   - **DCGM exporter:** stays in Docker, because kind can't pass the GPU into its node container. Compose joins the cluster's Docker network, so Prometheus scrapes it by name.
-- **One entry point (nginx):** a reverse proxy serves Grafana and Prometheus under one address. Prometheus has no login configured, so nginx asks for a password first. [→ docs](docs/reverse-proxy.md)
+- **One entry point (nginx):** a reverse proxy serves Grafana and Prometheus under one HTTPS address. Prometheus has no login configured, so nginx asks for a password first. [→ docs](docs/reverse-proxy.md)
 
 ```mermaid
 flowchart LR
   subgraph net["Docker network: kind"]
-    nginx["nginx<br/>localhost:8080"]
+    nginx["nginx<br/>localhost:8443"]
     subgraph kind["Kubernetes cluster (kind)"]
       grafana[Grafana]
       prometheus[Prometheus]
@@ -49,11 +49,17 @@ Needs: an NVIDIA GPU + driver, Docker, and the [NVIDIA Container Toolkit](https:
 kind create cluster --name gpu-lab                        # creates the "kind" Docker network that Compose joins
 kubectl apply -f k8s/                                     # Prometheus, node_exporter, Grafana + ConfigMaps
 echo "admin:$(openssl passwd -6)" > nginx/.htpasswd       # asks for a password, saves only its hash (not in git)
+mkdir -p nginx/certs                                      # key + self-signed certificate for HTTPS (not in git)
+openssl req -x509 -newkey rsa:2048 -noenc -days 365 -subj '/CN=localhost' \
+  -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' \
+  -keyout nginx/certs/localhost.key -out nginx/certs/localhost.crt
 (cd monitoring && docker compose up -d dcgm-exporter reverse-proxy)   # the two parts that stay in Docker
 ```
 The DCGM exporter joins the `kind` network so Prometheus on Kubernetes can scrape it ([details](docs/kubernetes.md#dcgm-exporter-in-docker-reachable-from-the-cluster)).
-- **Grafana:** http://localhost:8080/grafana/ (default login `admin` / `admin`, change it on first login) → folder **GPU**
-- **Prometheus:** http://localhost:8080/prometheus/ (user `admin` and the password you chose above)
+- **Grafana:** https://localhost:8443/grafana/ (default login `admin` / `admin`, change it on first login) → folder **GPU**
+- **Prometheus:** https://localhost:8443/prometheus/ (user `admin` and the password you chose above)
+
+The browser shows a warning, because the certificate is self-signed ([why](docs/reverse-proxy.md#https)).
 
 ## Troubleshooting highlights
 Real problems I hit, written up as incident reports (symptom → diagnosis → root cause → fix → lesson) in [docs/troubleshooting.md](docs/troubleshooting.md):
@@ -69,7 +75,7 @@ Real problems I hit, written up as incident reports (symptom → diagnosis → r
 - **Keep the metrics:** store Prometheus data on a PersistentVolume. Here it lives inside the container: after a laptop restart, the graph started 5 hours ago, not 5 days.
 - **Alerting:** Alertmanager rules for a target that goes down or a GPU that runs hot. Here the DCGM exporter stayed stopped after a restart and only an empty dashboard showed it.
 - **Run the GPU exporter in the cluster:** the NVIDIA GPU Operator installs the device plugin and the DCGM exporter on every GPU node (kind can't pass the GPU through).
-- **Open Grafana to the team:** HTTPS and a single login for everyone, with an Ingress or Gateway inside the cluster. Here nginx uses plain HTTP and listens only on my laptop (`127.0.0.1`).
+- **Open Grafana to the team:** a certificate from a trusted CA and a single login for everyone, with an Ingress or Gateway inside the cluster. Here the certificate is self-signed and nginx listens only on my laptop (`127.0.0.1`).
 - **Keep secrets out of git:** the Grafana admin password from a Kubernetes Secret, not the default login.
 - **Install with Helm** (kube-prometheus-stack) instead of hand-written manifests. I wrote them by hand here to learn each piece.
 
@@ -77,7 +83,7 @@ Real problems I hit, written up as incident reports (symptom → diagnosis → r
 ```
 monitoring/   Docker Compose stack, Prometheus config, Grafana provisioning + dashboard
 k8s/          Kubernetes manifests
-nginx/        reverse proxy config
+nginx/        reverse proxy config (password file and certificate stay out of git)
 hardware/     raw outputs (lscpu, nvidia-smi, GPU-in-Docker test)
 docs/         details per topic + troubleshooting
 ```
@@ -96,4 +102,4 @@ docs/         details per topic + troubleshooting
 - [x] Restart policy for the DCGM exporter (comes back after a Docker restart)
 - [x] README final (architecture diagram, "In production I'd…")
 - [x] nginx reverse proxy: one address for Grafana and Prometheus, password for Prometheus
-- [ ] HTTPS on the reverse proxy
+- [x] HTTPS on the reverse proxy (self-signed certificate, checked with `tcpdump`)

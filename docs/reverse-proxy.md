@@ -2,22 +2,22 @@
 
 **Problem:** Grafana and Prometheus were reachable only through `kubectl port-forward`, one tunnel per app, and a tunnel ends when its terminal closes. Prometheus also has no login configured, so anyone who reaches it can read everything.
 
-**Solution:** nginx is the one entry point. It serves both apps under `localhost:8080` and asks for a password before Prometheus.
+**Solution:** nginx is the one entry point. It serves both apps over HTTPS under `localhost:8443` and asks for a password before Prometheus.
 
 | Address in the browser | nginx forwards to | Login |
 |---|---|---|
-| `localhost:8080/grafana/` | `gpu-lab-control-plane:30300` | Grafana's own |
-| `localhost:8080/prometheus/` | `gpu-lab-control-plane:30090` | nginx (basic auth) |
+| `https://localhost:8443/grafana/` | `gpu-lab-control-plane:30300` | Grafana's own |
+| `https://localhost:8443/prometheus/` | `gpu-lab-control-plane:30090` | nginx (basic auth) |
 
 Files: [nginx/default.conf](../nginx/default.conf) and the service `reverse-proxy` in [docker-compose.yml](../monitoring/docker-compose.yml).
 
 ## The path of one request
 ```
-Browser  localhost:8080/grafana/
+Browser  https://localhost:8443/grafana/
   ▼
-Docker   127.0.0.1:8080 on the laptop → port 80 in the nginx container
+Docker   127.0.0.1:8443 on the laptop → port 443 in the nginx container
   ▼
-nginx    location /grafana/ matches → proxy_pass http://gpu-lab-control-plane:30300
+nginx    decrypts the request, location /grafana/ matches → proxy_pass http://gpu-lab-control-plane:30300
   ▼
 kind node   port 30300 = NodePort of the Service "grafana"
   ▼
@@ -43,15 +43,17 @@ The slash at the end of `proxy_pass` makes the difference. For Prometheus it is 
 I fixed both in the app. Extra `location` rules in nginx would have to cover every link the app ever creates.
 
 ## The missing port in the redirect
+This happened before HTTPS, when the proxy still used port 8080.
+
 **Symptom:** `localhost:8080/grafana/` worked, but without the last slash the browser lost the `8080` and the page failed.
 
-**Cause:** without the slash, nginx doesn't forward. It answers with a redirect (301) and writes the new address itself. Inside its container nginx listens on port 80, and it knows nothing about 8080.
+**Cause:** without the slash, nginx doesn't forward. It answers with a redirect (301) and writes the new address itself. Inside its container nginx listened on port 80, and it knew nothing about 8080.
 
 **Fix:** `absolute_redirect off;`. nginx now sends only the path, and the browser keeps the host and port it already uses.
 
 ```
-$ curl -s -o /dev/null -w '%{http_code} -> %{redirect_url}\n' localhost:8080/grafana
-301 -> http://localhost:8080/grafana/
+$ curl -k -s -o /dev/null -w '%{http_code} -> %{redirect_url}\n' https://localhost:8443/grafana
+301 -> https://localhost:8443/grafana/
 ```
 
 ## Password for Prometheus
@@ -59,11 +61,33 @@ $ curl -s -o /dev/null -w '%{http_code} -> %{redirect_url}\n' localhost:8080/gra
 - Create it from the repo folder before the first start: `echo "admin:$(openssl passwd -6)" > nginx/.htpasswd`. If the file is missing, Docker creates an empty folder with that name.
 
 ```
-$ curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/prometheus/query
+$ curl -k -s -o /dev/null -w '%{http_code}\n' https://localhost:8443/prometheus/query
 401
 ```
 
+## HTTPS
+**Why:** basic auth only writes the login in base64, and anyone can turn that back. I listened to my own traffic with `tcpdump` and sent a made-up login:
+```
+$ sudo tcpdump -i lo -A -l port 8080 | grep Authorization
+Authorization: Basic Y29sbGVhZ3VlOnNlY3JldDEyMw==
+$ echo 'Y29sbGVhZ3VlOnNlY3JldDEyMw==' | base64 -d
+colleague:secret123
+```
+With HTTPS, the same test on port 8443 found no login. Without the `grep` I could see that packets were passing, but they were encrypted. nginx still got the request and answered with 401.
+
+**Certificate:** self-signed, created from the repo folder before the first start:
+```bash
+mkdir -p nginx/certs
+openssl req -x509 -newkey rsa:2048 -noenc -days 365 -subj '/CN=localhost' \
+  -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' \
+  -keyout nginx/certs/localhost.key -out nginx/certs/localhost.crt
+```
+- The private key stays on the laptop. `nginx/certs/` is in `.gitignore`.
+- The browser shows a warning. The connection is encrypted, but no CA confirms who the server is. A public CA can't sign `localhost`, because nobody can prove that they own the name.
+- The old HTTP port 8080 is closed, so the login can't be sent unencrypted by mistake.
+- `curl` needs `-k` to accept the self-signed certificate.
+
 ## Limits of this lab
-- **No HTTPS yet.** Basic auth sends the password almost in plain text, so nginx only listens on `127.0.0.1`.
+- **Self-signed certificate.** Clicking past a browser warning is fine on my own laptop, not for a team. nginx only listens on `127.0.0.1`.
 - **The password protects the nginx address, not Prometheus itself.** From inside WSL, the NodePort 30090 still answers without a password. On a real server a firewall or a NetworkPolicy would close that way in.
-- **In production** I'd use an Ingress or Gateway controller inside the cluster, with HTTPS, instead of a proxy container next to it.
+- **In production** I'd use an Ingress or Gateway controller inside the cluster, with a certificate from a trusted CA, instead of a proxy container next to it.

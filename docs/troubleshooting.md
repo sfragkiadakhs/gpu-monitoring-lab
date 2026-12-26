@@ -192,3 +192,5 @@ then `wsl --shutdown`.
 **Lesson:** WSL 2 has two idle timers: one for the VM (`[wsl2] vmIdleTimeout`) and one per distro (`[general] instanceIdleTimeout`). A real server never stops because it's idle, so the lab now behaves the same.
 
 **Reboot test (22.12):** after `wsl --shutdown` the kind node came back `Ready` by itself. After `wsl --terminate Ubuntu`, where only the distro restarts and the VM keeps running, it failed with `Exited (128)` and the cgroup error "Device or resource busy". Recovery: `docker start gpu-lab-control-plane`. Likely cause, not proven: leftovers of the old node's cgroup, because the kernel was not restarted. To restart the lab, use `wsl --shutdown`, not `--terminate`.
+
+**Second test (26.12):** after `wsl --terminate Ubuntu` the node came back by itself this time. The failure doesn't happen on every restart.

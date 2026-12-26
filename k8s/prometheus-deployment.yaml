@@ -20,7 +20,7 @@ spec:
         args:
         - --config.file=/etc/prometheus/prometheus.yml
         - --storage.tsdb.path=/prometheus
-        - --web.external-url=http://localhost:8080/prometheus/
+        - --web.external-url=https://localhost:8443/prometheus/
         - --web.route-prefix=/
         volumeMounts:
         - name: config

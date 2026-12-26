@@ -1,11 +1,11 @@
 # Architecture
 
-Snapshot of 25.12.2026 (IPs from `kubectl get svc` and `docker network inspect kind`). Laptop: Windows 11 → WSL Ubuntu → Docker network `kind` (172.22.0.0/16).
+Snapshot of 26.12.2026 (IPs from `kubectl get svc` and `docker network inspect kind`). Laptop: Windows 11 → WSL Ubuntu → Docker network `kind` (172.22.0.0/16).
 
 ```mermaid
 flowchart LR
   subgraph net["Docker network: kind"]
-    nginx["nginx<br/>localhost:8080"]
+    nginx["nginx<br/>localhost:8443"]
     subgraph kind["Kubernetes cluster (kind)"]
       grafana[Grafana]
       prometheus[Prometheus]
@@ -28,7 +28,7 @@ flowchart LR
 
 | Component | Runs as | Address (Service / container) | Config from |
 |---|---|---|---|
-| nginx | Compose container | `reverse-proxy` · 172.22.0.3:80, on the laptop `127.0.0.1:8080` | `nginx/default.conf` |
+| nginx | Compose container | `reverse-proxy` · 172.22.0.3:443, on the laptop `127.0.0.1:8443` | `nginx/default.conf` |
 | Grafana | Deployment + Service | `grafana` · 10.96.26.253:3000, NodePort 30300 | 3 ConfigMaps (datasource, provider, dashboard) |
 | Prometheus | Deployment + Service | `prometheus` · 10.96.139.120:9090, NodePort 30090 | ConfigMap → `/etc/prometheus` |
 | node-exporter | DaemonSet + Service | `node-exporter` · 10.96.88.156:9100 | – |
