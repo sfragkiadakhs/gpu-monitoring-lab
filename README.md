@@ -63,6 +63,7 @@ Real problems I hit, written up as incident reports (symptom → diagnosis → r
 - **Provisioned dashboard showed "datasource not found":** an import placeholder that only the UI fills in, fixed with a fixed datasource uid.
 - **kind cluster gone:** a Docker daemon restart stopped the node container, and its restart policy doesn't cover that. `sudo kubectl` was a red herring (root has no kubeconfig).
 - **Empty GPU dashboard after a laptop restart:** the Pods came back by themselves, the DCGM container in Compose didn't (no restart policy). Fixed with `restart: unless-stopped`.
+- **kind node down again and again:** WSL shut Ubuntu down after 15 s idle, with Docker and the cluster in it. The logs showed a clean stop, not a crash. Fixed with a WSL setting (`instanceIdleTimeout=-1`).
 
 ## In production I'd…
 - **Keep the metrics:** store Prometheus data on a PersistentVolume. Here it lives inside the container: after a laptop restart, the graph started 5 hours ago, not 5 days.
