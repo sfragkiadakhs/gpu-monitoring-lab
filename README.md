@@ -16,6 +16,7 @@ On GPU servers you need to see utilization, temperature and power to catch idle,
   - **Grafana:** datasource, provider and dashboard from ConfigMaps (same `gpu.json` as in Compose).
   - **DCGM exporter:** stays in Docker, because kind can't pass the GPU into its node container. Compose joins the cluster's Docker network, so Prometheus scrapes it by name.
 - **One entry point (nginx):** a reverse proxy serves Grafana and Prometheus under one HTTPS address. Prometheus has no login configured, so nginx asks for a password first. [→ docs](docs/reverse-proxy.md)
+- **Health check (Bash):** one script asks every service if it answers, and its exit code tells other tools the result. [→ docs](docs/health-check.md)
 
 ```mermaid
 flowchart LR
@@ -84,6 +85,7 @@ Real problems I hit, written up as incident reports (symptom → diagnosis → r
 monitoring/   Docker Compose stack, Prometheus config, Grafana provisioning + dashboard
 k8s/          Kubernetes manifests
 nginx/        reverse proxy config (password file and certificate stay out of git)
+scripts/      health check for all services
 hardware/     raw outputs (lscpu, nvidia-smi, GPU-in-Docker test)
 docs/         details per topic + troubleshooting
 ```
@@ -103,3 +105,4 @@ docs/         details per topic + troubleshooting
 - [x] README final (architecture diagram, "In production I'd…")
 - [x] nginx reverse proxy: one address for Grafana and Prometheus, password for Prometheus
 - [x] HTTPS on the reverse proxy (self-signed certificate, checked with `tcpdump`)
+- [x] Health check script (tested with a broken service, exit code 1)
