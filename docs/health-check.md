@@ -6,6 +6,7 @@
 
 ```
 $ bash scripts/check.sh
+Try 1
 OK      Prometheus
 OK      Grafana
 OK      nginx
@@ -18,13 +19,18 @@ OK      Grafana through nginx
 - **It checks the address, not the Pod status.** `Running` only means that the program was started. The address shows if it answers.
 - **nginx has its own page, `/healthz`.** So the line `nginx` says something about nginx only.
 - **Grafana is checked twice, directly and through nginx.** If only the second one fails, the problem is on the way through the proxy.
-- **The IP of the kind node is looked up on every run,** because Docker can give the node a different one after a restart.
+- **The IP of the kind node is looked up in every round.** Right after a start the node doesn't answer yet, so the first lookup can be empty.
+
+## Waiting for the lab
+After a restart the lab needs about a minute. The script repeats all checks until everything answers, up to 30 times with 5 seconds between the rounds. Each request may take 5 seconds at most, so a service that hangs can't block the script.
+
+**Tested with a real failure:** I stopped the kind node, started the script, and started the node again while it was running. The script found the lab ready after about 6 rounds and ended with exit code 0.
 
 ## Exit code
-The script ends with 0 if everything is fine and with 1 if at least one check failed, so another tool can react to it. I tested it with a wrong port for the DCGM exporter:
+The script ends with 0 as soon as everything is fine, and with 1 if something is still broken after the last round. Another tool can react to that. I tested the broken case with a wrong port for the DCGM exporter:
 
 ```
-$ sed 's/9400/9499/' scripts/check.sh | bash; echo "exit code: $?"
+$ sed 's/9400/9499/; s/{1..30}/{1..2}/' scripts/check.sh | bash; echo "exit code: $?"
 ...
 BROKEN  DCGM exporter (000)
 ...
