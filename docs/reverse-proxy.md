@@ -17,7 +17,7 @@ Browser  https://localhost:8443/grafana/
   ▼
 Docker   127.0.0.1:8443 on the laptop → port 443 in the nginx container
   ▼
-nginx    decrypts the request, location /grafana/ matches → proxy_pass http://gpu-lab-control-plane:30300
+nginx    decrypts the request, location /grafana/ matches → upstream "grafana" (gpu-lab-control-plane:30300)
   ▼
 kind node   port 30300 = NodePort of the Service "grafana"
   ▼
@@ -55,6 +55,27 @@ This happened before HTTPS, when the proxy still used port 8080.
 $ curl -k -s -o /dev/null -w '%{http_code} -> %{redirect_url}\n' https://localhost:8443/grafana
 301 -> https://localhost:8443/grafana/
 ```
+
+## Only IPv4 for the kind node
+**Symptom:** the pages worked, but the nginx log showed `connect() failed (111: Connection refused)` for some requests. The address in the error was an IPv6 address.
+
+**Cause:** Docker gives the kind node an IPv4 and an IPv6 address, and nginx used both. The Services in this cluster are IPv4 only, so the NodePorts don't answer on the IPv6 address. nginx then tried the other address, so the page still loaded.
+
+**Fix:** nginx asks Docker's DNS for IPv4 addresses only.
+```nginx
+resolver 127.0.0.11 ipv6=off;
+
+upstream grafana {
+    zone grafana 64k;
+    server gpu-lab-control-plane:30300 resolve;
+}
+```
+- `resolve` looks the name up with this resolver and keeps the address up to date.
+- `zone` is memory that all nginx workers share. `resolve` needs it.
+
+**Result:** 300 requests to Grafana after the change, no error in the log.
+
+**Why not something else:** with the IPv4 address in the config, nginx breaks when the node gets a new address. IPv6 in Kubernetes means building the cluster again.
 
 ## Password for Prometheus
 - `nginx/.htpasswd` holds the user name and a salted hash, not the password. The file is in `.gitignore`.
