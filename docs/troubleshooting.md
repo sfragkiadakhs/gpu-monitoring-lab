@@ -194,3 +194,5 @@ then `wsl --shutdown`.
 **Reboot test (22.12):** after `wsl --shutdown` the kind node came back `Ready` by itself. After `wsl --terminate Ubuntu`, where only the distro restarts and the VM keeps running, it failed with `Exited (128)` and the cgroup error "Device or resource busy". Recovery: `docker start gpu-lab-control-plane`. Likely cause, not proven: leftovers of the old node's cgroup, because the kernel was not restarted. To restart the lab, use `wsl --shutdown`, not `--terminate`.
 
 **Second test (26.12):** after `wsl --terminate Ubuntu` the node came back by itself this time. The failure doesn't happen on every restart.
+
+**Third test (30.12):** after `wsl --terminate Ubuntu` the node failed again. In three tests it failed twice and came back once, so after `--terminate` I check the node before I use the lab. Recovery: `docker start gpu-lab-control-plane`, then `scripts/check.sh`.
