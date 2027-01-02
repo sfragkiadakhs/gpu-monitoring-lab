@@ -10,7 +10,9 @@ check() {
     fi
 }
 
-for try in {1..30}; do
+rounds=${1:-30}
+broken=1
+for try in $(seq 1 $rounds); do
     echo "Try $try"
     broken=0
     nodeIP=$(kubectl get node gpu-lab-control-plane -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}')
